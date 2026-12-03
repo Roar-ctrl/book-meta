@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 
 from book_meta.rules.base import LatexContext, latex_check, latex_rule
-from book_meta.extractors.формулы.numbering import extract_tag_from_latex
+from book_meta.extractors.formulas.numbering import extract_tag_from_latex
 
 MAX_LEN = 1200         # длиннее - почти наверняка зацикливание декодера
 CHECK_PENALTY = 0.35      # снижение confidence за каждую найденную проблему
