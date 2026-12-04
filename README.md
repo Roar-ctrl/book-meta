@@ -1,3 +1,3 @@
 # book-meta
 
-Превращаем PDF/EPUB книги в структурированный BookDocument.
+Превращаем PDF/EPUB/DjVu книги в структурированный BookDocument.
