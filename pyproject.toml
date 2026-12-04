@@ -7,3 +7,23 @@ name = "book-meta"
 version = "0.1.0"
 description = "PDF/EPUB to BookDocument"
 requires-python = ">=3.11"
+
+dependencies = [
+    "pydantic>=2",
+    "pillow",
+    "pymupdf",
+]
+
+[project.optional-dependencies]
+paddle = ["paddlepaddle", "paddleocr"]
+dev = ["pytest"]
+
+[project.scripts]
+book-meta = "book_meta.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
