@@ -7,10 +7,10 @@ from __future__ import annotations
 import re
 
 from book_meta.rules.base import LatexContext, latex_check, latex_rule
-from book_meta.extractors.formulas.numbering import extract_tag_from_latex
+from book_meta.extractors.формулы.numbering import extract_tag_from_latex
 
-MAX_LEN = 1200         # длиннее - почти наверняка зацикливание декодера
-CHECK_PENALTY = 0.35      # снижение confidence за каждую найденную проблему
+MAX_LEN = 1200     # длиннее - почти наверняка зацикливание декодера
+CHECK_PENALTY = 0.35    # снижение confidence за каждую найденную проблему
 
 _DELIMS = (("$$", "$$"), ("\\[", "\\]"), ("\\(", "\\)"), ("$", "$"))
 _TAG = re.compile(r"\\tag\*?\s*\{[^{}]*\}")
@@ -87,6 +87,25 @@ def check_loop(latex: str, ctx: LatexContext) -> str | None:
 @latex_check("too_long", order=50)
 def check_long(latex: str, ctx: LatexContext) -> str | None:
     return f"длина {len(latex)} > {MAX_LEN}" if len(latex) > MAX_LEN else None
+
+
+@latex_check("pylatexenc_parse", order=60)
+def check_pylatexenc(latex: str, ctx: LatexContext) -> str | None:
+    """Проверка синтаксиса через pylatexenc."""
+    try:
+        from pylatexenc.latexwalker import LatexWalker, LatexWalkerError
+    except ImportError:
+        return None  # библиотека не установлена — пропускаем проверку
+
+    if not latex.strip():
+        return None  # пустую строку уже ловит check_empty
+
+    try:
+        walker = LatexWalker(latex)
+        walker.get_latex_nodes()
+        return None
+    except LatexWalkerError as e:
+        return f"pylatexenc: {str(e)}"
 
 
 def confidence_from_issues(issues: list[str]) -> float:
