@@ -3,10 +3,6 @@
 Layout-модель находит регионы (detection), PyMuPDF достаёт текстовый слой внутри каждого региона.
 Каждый регион становится блоком; сам регион лежит в `block.raw["region"]`, поэтому по IR можно
 повторить любой шаг распознавания, не перечитывая файл (architecture §3.1).
-
-TODO: порядок чтения для многоколоночной вёрстки (сейчас сверху вниз, слева направо);
-      оглавление (закладки), page_labels, шрифты и кегль, векторные группы (BlockKind.VECTOR);
-      повёрнутые страницы.
 """
 from __future__ import annotations
 
@@ -16,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from book_meta.ir import Block, BlockKind, BookIR
+from book_meta.ir import Block, BlockKind, BookIR, TocNode
 from book_meta.models.location import Location, PageAnchor, Rect, zone_of
 from book_meta.readers.layout_base import LayoutAdapter, RegionKind
 from book_meta.utils.pages import parse_page_spec
@@ -32,15 +28,52 @@ _KIND = {
     RegionKind.TABLE: BlockKind.TABLE,
     RegionKind.CAPTION: BlockKind.CAPTION,
     RegionKind.FOOTNOTE: BlockKind.FOOTNOTE,
-}  # всё остальное (текст, колонтитулы, номера, ...) - PARAGRAPH; точная роль видна в raw["region"]["kind"]
+}
 
 
 def _pymupdf():
     try:
-        import pymupdf  # noqa: PLC0415
+        import pymupdf
     except ImportError:
-        import fitz as pymupdf  # noqa: PLC0415
+        import fitz as pymupdf
     return pymupdf
+
+
+def _build_toc(doc, blocks: list[Block], n_pages: int, page_indices: list[int] | None) -> list[TocNode]:
+    """Собирает дерево TocNode из закладок PDF (doc.get_toc())."""
+    toc_list = doc.get_toc()  # [[level, title, page_1based], ...]
+    if not toc_list:
+        return []
+
+    # Индекс: страница (0-based) -> первый блок на этой странице
+    first_block_on_page: dict[int, int] = {}
+    for b in blocks:
+        if b.loc.page is not None and b.loc.page.page_index is not None:
+            idx = b.loc.page.page_index
+            if idx not in first_block_on_page:
+                first_block_on_page[idx] = b.idx
+
+    read_pages = set(page_indices) if page_indices is not None else None
+
+    root_nodes: list[TocNode] = []
+    stack: list[tuple[int, list[TocNode]]] = [(-1, root_nodes)]
+
+    for level, title, page_1based in toc_list:
+        page_idx = page_1based - 1
+        block_idx: int | None = None
+        if read_pages is None or page_idx in read_pages:
+            block_idx = first_block_on_page.get(page_idx)
+
+        node = TocNode(title=title, level=level, block_idx=block_idx, children=[])
+
+        while stack and stack[-1][0] >= level:
+            stack.pop()
+
+        parent_children = stack[-1][1]
+        parent_children.append(node)
+        stack.append((level, node.children))
+
+    return root_nodes
 
 
 class PdfSource:
@@ -50,9 +83,9 @@ class PdfSource:
         self.path = Path(path)
         self.layout = layout
         self.renderer = renderer
-        self.pages = pages  # спецификация '5-9', с единицы
+        self.pages = pages
 
-    def read_ir(self) -> BookIR: # TODO: ИМХО название сильно confusing, но мне щас лень думать над better названием.
+    def read_ir(self) -> BookIR:
         pymupdf = _pymupdf()
         with pymupdf.open(str(self.path)) as doc:
             n_pages = len(doc)
@@ -87,18 +120,17 @@ class PdfSource:
                     kind = _KIND.get(r.kind, BlockKind.PARAGRAPH)
                     raw = {"region": r.model_dump(mode="json")}
                     if kind == BlockKind.MATH:
-                        # заготовка для каскада: текстовый слой внутри bbox (ветка "текстовый слой PDF")
                         raw["text_layer"] = text
                         text = None
                     add(kind, page_index, r.bbox, text, raw)
                 log.info("read: page %d/%d -> %d blocks", page_index + 1, n_pages, len(by_page.get(page_index, [])))
 
             container_meta = {k: [v] for k, v in (doc.metadata or {}).items() if v}
+            toc = _build_toc(doc, blocks, n_pages, selected)
 
         return BookIR(
             source_path=str(self.path), format="pdf", container_meta=container_meta,
-            toc=[],  # TODO: закладки PDF -> TocNode
-            blocks=blocks, n_pages=n_pages, page_labels={},
+            toc=toc, blocks=blocks, n_pages=n_pages, page_labels={},
         )
 
     def render(self, page: int, bbox: Rect, dpi: int) -> Image.Image:
@@ -107,5 +139,4 @@ class PdfSource:
         return img.crop((int(bbox.x0 * w), int(bbox.y0 * h), int(bbox.x1 * w), int(bbox.y1 * h)))
 
     def asset(self, ref: str) -> bytes:
-        # TODO
         raise NotImplementedError("PDF: assets (растровые рисунки, векторные группы) - TODO")
