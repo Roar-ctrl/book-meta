@@ -47,6 +47,10 @@ def main(argv: list[str] | None = None) -> int:
 
     book = write_book_json(result.doc, config.out_dir)
     ir = write_ir_json(result.ir, config.out_dir)
+    from book_meta.exporters.review import write_review
+    from book_meta.exporters.json import write_formula_crops
+    write_formula_crops(result.extracted.formula_crops, config.out_dir)
+    write_review(result.doc, config.out_dir)
 
     doc = result.doc
     print(f"{doc.stats['formulas']} формул (блоков MATH: {doc.stats['math_blocks']}), "
