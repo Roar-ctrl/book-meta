@@ -8,6 +8,8 @@ from pathlib import Path
 
 from book_meta.config import Config
 from book_meta.exporters import write_book_json, write_ir_json
+from book_meta.exporters.json import write_formula_crops
+from book_meta.exporters.review import write_review
 from book_meta.pipeline import run
 from book_meta.utils.paddle_runtime import ModelDependencyError, PaddleSettings
 
@@ -47,8 +49,6 @@ def main(argv: list[str] | None = None) -> int:
 
     book = write_book_json(result.doc, config.out_dir)
     ir = write_ir_json(result.ir, config.out_dir)
-    from book_meta.exporters.review import write_review
-    from book_meta.exporters.json import write_formula_crops
     write_formula_crops(result.extracted.formula_crops, config.out_dir)
     write_review(result.doc, config.out_dir)
 
